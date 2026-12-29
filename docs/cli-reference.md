@@ -146,9 +146,11 @@ bitchat dm send TARGET MESSAGE
 bitchat dm send-file TARGET PATH
 ```
 
-The daemon chooses the route. A live BLE link is preferred; known offline peers
-can queue text DMs for later delivery; linked/favorited peers can use the Nostr
-fallback for text and receipts. Files use BLE only.
+The daemon prefers live BLE. Without a live link, text to a linked, favorited
+and unblocked peer uses Nostr even if the peer is in the BLE cache. Other
+known offline peers use the BLE outbox. Unfavorite before sending to keep a
+linked peer off the relay route. Files use BLE only. Relay acceptance by
+itself leaves recipient delivery unconfirmed.
 
 ## Local topic metadata
 

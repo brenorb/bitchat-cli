@@ -51,3 +51,20 @@ BitChat peer was selected. That proves scanning availability; it does not prove
 BitChat peer interoperability, advertising, radio delivery, or public Nostr
 relay delivery. Those need a separate controlled live-peer test. The local
 transport tests prove the changed CLI lifecycle and signed artifact/socket paths.
+
+## CLI-058 · Android fallback
+
+Run `uv run --frozen pytest -q tests/test_installed_e2e.py -k authorized_fallback`
+to exercise a known offline peer through a local daemon and simulated relay.
+This covers routing, rejection, persistence and the reply callback. The
+Android receipt and return path remain blocked pending a controlled test pair.
+
+For an approved pair, record client versions, relay availability and
+`bitchat network proxy status --json`. Exchange test identifiers privately.
+With both peers linked and favorited, verify BLE is unavailable and inspect
+`bitchat daemon status` on a fresh daemon. Send a unique test token using
+`bitchat dm send TARGET TOKEN`. Record the selected route, explicit relay
+acceptance or failure and the recipient display separately. Reply with a
+second token from Android and verify `bitchat dm history TARGET --json`.
+Retain only redacted evidence. Never include keys, locations or raw logs
+in the public tracker. A relay acknowledgement alone leaves CLI-058 blocked.

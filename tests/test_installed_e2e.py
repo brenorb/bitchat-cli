@@ -175,3 +175,28 @@ def test_installed_repeat_start_waits_for_actual_daemon_readiness(installed):
         if first.poll() is None:
             first.kill()
         first.communicate(timeout=5)
+
+
+def test_known_offline_peer_uses_authorized_fallback(installed):
+    from bitchat_cli.nostr import NostrIdentity
+
+    invoke, root, _, _ = installed
+    assert invoke("daemon", "start", "--nickname", "test-local").returncode == 0
+    wait_ready(invoke, root)
+    peer = "@controlled-local-peer"
+    npub = NostrIdentity.from_private_key_hex("16" * 32).npub
+    assert invoke("social", "link", peer, npub).returncode == 0
+    assert "ble_outbox" in invoke("dm", "send", peer, "no favorite").stdout
+    assert invoke("social", "favorite", peer).returncode == 0
+    failed = invoke("dm", "send", peer, "controlled failure")
+    assert failed.returncode == 1 and "controlled relay rejection" in failed.stderr
+    sent = invoke("dm", "send", peer, "fallback message")
+    assert sent.returncode == 0, sent.stderr
+    assert "nostr_fallback" in sent.stdout and "delivery unconfirmed" in sent.stdout
+    history = invoke("dm", "history", peer, "--json")
+    rows = json.loads(history.stdout)
+    assert any(row["direction"] == "inbound" and row["content"] == "controlled fallback reply" for row in rows)
+    assert any(row["direction"] == "outbound" and row["content"] == "fallback message" for row in rows)
+    assert all(row["content"] != "controlled failure" for row in rows)
+    assert invoke("social", "unfavorite", peer).returncode == 0
+    assert "ble_outbox" in invoke("dm", "send", peer, "revoked").stdout
