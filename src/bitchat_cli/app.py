@@ -360,6 +360,8 @@ def run_doctor(args: argparse.Namespace) -> int:
     print(f"proxy_mode:         {payload['network']['mode']}")
     print(f"proxy_policy:       {payload['network']['policy']}")
     print(f"proxy_target:       {payload['network']['target']}")
+    if payload["network"].get("blocked"):
+        print("proxy_blocked:      required proxy is disabled")
     print("scope:")
     for key, value in payload["scope"].items():
         print(f"  {key}: {value}")
@@ -1990,6 +1992,8 @@ def run_network_proxy_status(args: argparse.Namespace) -> int:
     print(f"mode:            {payload['mode']}")
     print(f"policy:          {payload['policy']}")
     print(f"target:          {payload['target']}")
+    if payload.get("blocked"):
+        print("blocked: required proxy is disabled")
     healthy = payload.get("healthy")
     print(f"healthy:         {healthy if healthy is not None else 'unknown'}")
     return 0
@@ -2023,6 +2027,10 @@ def run_network_proxy_disable(_args: argparse.Namespace) -> int:
     state.network_proxy_url = None
     store.save(state)
     print("proxy disabled")
+    if state.network_proxy_policy == "require":
+        print("Proxy still required. Network access blocked. Configure a proxy or explicitly "
+              "allow direct connections with 'bitchat network proxy set disabled --policy prefer'.",
+              file=sys.stderr)
     return 0
 
 
@@ -2041,6 +2049,8 @@ def run_network_proxy_test(args: argparse.Namespace) -> int:
     print(f"mode:    {payload['mode']}")
     print(f"policy:  {payload['policy']}")
     print(f"target:  {payload['target']}")
+    if payload.get("blocked"):
+        print("blocked: required proxy is disabled")
     healthy = payload.get("healthy")
     print(f"healthy: {healthy if healthy is not None else 'unknown'}")
     return 0 if healthy is not False else 1

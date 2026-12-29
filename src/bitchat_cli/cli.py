@@ -375,11 +375,11 @@ Support: https://github.com/brenorb/bitchat-cli/issues""",
     network_proxy_status.set_defaults(handler=run_network_proxy_status)
 
     network_proxy_set = network_proxy_subparsers.add_parser("set", help="Set proxy mode to tor, system, or a proxy URL")
-    network_proxy_set.add_argument("target", help="tor, system, or a proxy URL such as socks5h://127.0.0.1:9050")
+    network_proxy_set.add_argument("target", help="tor, system, disabled, or a proxy URL such as socks5h://127.0.0.1:9050")
     network_proxy_set.add_argument("--policy", choices=["prefer", "require"], default="prefer")
     network_proxy_set.set_defaults(handler=run_network_proxy_set)
 
-    network_proxy_disable = network_proxy_subparsers.add_parser("disable", help="Disable proxy usage")
+    network_proxy_disable = network_proxy_subparsers.add_parser("disable", help="Disable the proxy target and keep the policy (require blocks direct connections)")
     network_proxy_disable.set_defaults(handler=run_network_proxy_disable)
 
     network_proxy_test = network_proxy_subparsers.add_parser("test", help="Test local proxy reachability")
