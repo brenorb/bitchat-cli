@@ -361,7 +361,7 @@ def run_doctor(args: argparse.Namespace) -> int:
     print(f"proxy_policy:       {payload['network']['policy']}")
     print(f"proxy_target:       {payload['network']['target']}")
     if payload["network"].get("blocked"):
-        print("proxy_blocked:      required proxy is disabled")
+        print("proxy_blocked:      required proxy needs an explicit URL or Tor")
     print("scope:")
     for key, value in payload["scope"].items():
         print(f"  {key}: {value}")
@@ -1993,7 +1993,7 @@ def run_network_proxy_status(args: argparse.Namespace) -> int:
     print(f"policy:          {payload['policy']}")
     print(f"target:          {payload['target']}")
     if payload.get("blocked"):
-        print("blocked: required proxy is disabled")
+        print("blocked: required proxy needs an explicit URL or Tor")
     healthy = payload.get("healthy")
     print(f"healthy:         {healthy if healthy is not None else 'unknown'}")
     return 0
@@ -2050,7 +2050,7 @@ def run_network_proxy_test(args: argparse.Namespace) -> int:
     print(f"policy:  {payload['policy']}")
     print(f"target:  {payload['target']}")
     if payload.get("blocked"):
-        print("blocked: required proxy is disabled")
+        print("blocked: required proxy needs an explicit URL or Tor")
     healthy = payload.get("healthy")
     print(f"healthy: {healthy if healthy is not None else 'unknown'}")
     return 0 if healthy is not False else 1

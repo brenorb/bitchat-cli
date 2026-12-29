@@ -14,10 +14,10 @@ from coincurve import PrivateKey
 from .crypto import Identity
 
 _DEFAULT_NOSTR_RELAYS = [
-    "wss://relay.damus.io",
-    "wss://nos.lol",
     "wss://relay.primal.net",
-    "wss://offchain.pub",
+    "wss://relay.ditto.pub",
+    "wss://nostr.bitcoiner.social",
+    "wss://nostr.data.haus",
 ]
 _APP_ARTIFACT_NAMES = (
     "state.json",
@@ -144,8 +144,7 @@ class StateStore:
         network_proxy_policy = raw_proxy_policy if raw_proxy_policy in {"prefer", "require"} else "prefer"
         raw_relays = data.get("nostr_relays", _DEFAULT_NOSTR_RELAYS)
         nostr_relays = [str(item).strip() for item in raw_relays if str(item).strip()]
-        if not nostr_relays:
-            nostr_relays = list(_DEFAULT_NOSTR_RELAYS)
+        # Only a missing field inherits defaults. An explicit empty list disables DM relays.
         state = AppState(
             nickname=data["nickname"],
             identity=Identity.from_hex(
