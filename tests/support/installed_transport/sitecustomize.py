@@ -49,7 +49,27 @@ if os.environ.get('BITCHAT_E2E_CONTROLLED') == '1':
         def runtime_status(self): return {'watched_geohashes': [], 'relay_subscriptions': 0}
 
     class LocalNostr:
-        def __init__(self, **_kwargs): self.relay_urls = []
+        def __init__(self, **kwargs):
+            self.relay_urls = []
+            self.on_message = kwargs["on_message"]
+
+        async def send_private_message(self, **kwargs):
+            from types import SimpleNamespace
+            from bitchat_cli.nostr import decode_npub
+
+            if kwargs["content"] == "controlled failure":
+                raise RuntimeError("controlled relay rejection")
+            self.on_message(SimpleNamespace(
+                recipient_pubkey_hex="", sender_pubkey_hex=decode_npub(kwargs["recipient_npub"]),
+                sender_peer_id=kwargs["recipient_peer_id"], message_kind="private_message",
+                content="controlled fallback reply", timestamp_ms=1700000000000,
+                message_id="fixture-response", peer_id=kwargs["sender_peer_id"],
+            ))
+            return "controlled-event"
+
+        async def send_receipt(self, **kwargs):
+            return "controlled-receipt"
+
         async def start(self): pass
         async def stop(self): pass
         async def set_extra_watch_identities(self, _identities): pass

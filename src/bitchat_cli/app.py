@@ -1133,7 +1133,7 @@ async def run_daemon_foreground(args: argparse.Namespace) -> int:
                                 "route": "ble",
                                 "delivery_state": delivery_state,
                             }
-                        elif peer_id in transport.known_peers:
+                        elif peer_id in transport.known_peers and social_record is None:
                             message_id = await transport.send_private_message(peer_id, content)
                             delivery_state = "queued_offline"
                             response = {
@@ -1144,6 +1144,8 @@ async def run_daemon_foreground(args: argparse.Namespace) -> int:
                                 "delivery_state": delivery_state,
                             }
                         elif social_record is not None:
+                            if network_config.proxy_mode == "disabled" and network_config.requires_proxy():
+                                raise RuntimeError("Nostr fallback blocked because the required proxy is disabled")
                             message_id = f"nostr-{int(time.time() * 1000)}"
                             await nostr_client.send_private_message(
                                 sender_peer_id=state.identity.peer_id,
@@ -2064,6 +2066,8 @@ def run_dm_send(args: argparse.Namespace) -> int:
     route = str(response.get("route") or response.get("transport") or "auto")
     delivery_state = str(response.get("delivery_state") or "")
     suffix = f" via {route}" + (f" [{delivery_state}]" if delivery_state else "")
+    if delivery_state == "nostr_fallback":
+        suffix += " (relay acknowledged, recipient delivery unconfirmed)"
     print(f"queued dm {response['message_id']} to {peer['nickname']} ({peer['peer_id']}){suffix}")
     return 0
 
