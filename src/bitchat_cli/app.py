@@ -2495,31 +2495,36 @@ def run_topic_join(args: argparse.Namespace) -> int:
     state = store.load()
     row = dict(state.topic_channels.get(channel, {}))
     row["joined"] = True
-    row["password_set"] = bool(args.password or row.get("password"))
     if args.password is not None:
-        row["password"] = args.password
+        row["password"] = args.password or None
+    row["password_set"] = bool(row.get("password"))
     if args.retain:
         row["retention"] = True
     row["updated_at"] = datetime.now(timezone.utc).isoformat()
     state.topic_channels = dict(state.topic_channels)
     state.topic_channels[channel] = row
     store.save(state)
-    print(f"joined {channel}")
+    print(f"joined {channel} locally")
     return 0
+
+
+def _existing_topic(state, raw: str) -> tuple[str, dict]:
+    channel = _normalize_topic_channel(raw)
+    if channel not in state.topic_channels:
+        raise ValueError(f"Unknown local topic {channel}. Use 'bitchat topic join' first.")
+    return channel, dict(state.topic_channels[channel])
 
 
 def run_topic_leave(args: argparse.Namespace) -> int:
     runtime = RuntimePaths()
     store = StateStore(runtime.state_path)
     state = store.load()
-    channel = _normalize_topic_channel(args.channel)
-    if channel in state.topic_channels:
-        row = dict(state.topic_channels[channel])
-        row["joined"] = False
-        row["updated_at"] = datetime.now(timezone.utc).isoformat()
-        state.topic_channels[channel] = row
-        store.save(state)
-    print(f"left {channel}")
+    channel, row = _existing_topic(state, args.channel)
+    row["joined"] = False
+    row["updated_at"] = datetime.now(timezone.utc).isoformat()
+    state.topic_channels[channel] = row
+    store.save(state)
+    print(f"left {channel} locally (settings retained)")
     return 0
 
 
@@ -2552,8 +2557,7 @@ def run_topic_password_set(args: argparse.Namespace) -> int:
     runtime = RuntimePaths()
     store = StateStore(runtime.state_path)
     state = store.load()
-    channel = _normalize_topic_channel(args.channel)
-    row = dict(state.topic_channels.get(channel, {}))
+    channel, row = _existing_topic(state, args.channel)
     row["password"] = args.password or None
     row["password_set"] = bool(args.password)
     row["updated_at"] = datetime.now(timezone.utc).isoformat()
@@ -2568,8 +2572,7 @@ def run_topic_retain(args: argparse.Namespace) -> int:
     runtime = RuntimePaths()
     store = StateStore(runtime.state_path)
     state = store.load()
-    channel = _normalize_topic_channel(args.channel)
-    row = dict(state.topic_channels.get(channel, {}))
+    channel, row = _existing_topic(state, args.channel)
     row["retention"] = args.enabled == "on"
     row["updated_at"] = datetime.now(timezone.utc).isoformat()
     state.topic_channels = dict(state.topic_channels)

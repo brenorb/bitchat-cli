@@ -410,7 +410,7 @@ Support: https://github.com/brenorb/bitchat-cli/issues""",
     dm_send_file.add_argument("path", help="Path to a local file")
     dm_send_file.set_defaults(handler=run_dm_send_file)
 
-    topic = subparsers.add_parser("topic", help="Manage Android-style named topic channels locally")
+    topic = subparsers.add_parser("topic", help="Manage local topic settings", description="Local metadata only. No remote membership or channel messaging.")
     topic_subparsers = topic.add_subparsers(dest="topic_command", required=False)
 
     topic_join = topic_subparsers.add_parser("join", help="Join or create a local named topic channel")
