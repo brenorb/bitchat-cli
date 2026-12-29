@@ -216,11 +216,7 @@ def _peer_has_live_ble_link(transport: BLEChatTransport, peer_id: str) -> bool:
     peer = transport.known_peers.get(peer_id)
     if peer is None:
         return False
-    if peer.active_address is not None and (
-        peer.active_address in transport.clients or peer.active_address.startswith("peripheral:")
-    ):
-        return True
-    return any(address in transport.clients or address.startswith("peripheral:") for address in peer.addresses)
+    return bool(transport.peer_routes(peer))
 
 
 def _eligible_nostr_fallback_record(
@@ -1373,7 +1369,8 @@ async def run_daemon_foreground(args: argparse.Namespace) -> int:
                         "ok": True,
                         "runtime": {
                             "ready": daemon_ready,
-                            "connected_links": len(transport.clients),
+                            "connected_links": len(transport.connected_centrals()),
+                            "routable_peers": sum(bool(transport.peer_routes(p)) for p in transport.known_peers.values()),
                             "known_peers": len(transport.known_peers),
                             "peripheral_advertising": transport.peripheral_endpoint.is_advertising(),
                             "peripheral_subscribers": transport.peripheral_endpoint.subscriber_count(),
@@ -1670,6 +1667,7 @@ def run_daemon_status(_args: argparse.Namespace) -> int:
         if isinstance(runtime_status, dict):
             print(f"connected_links: {runtime_status.get('connected_links')}")
             print(f"known_peers:     {runtime_status.get('known_peers')}")
+            print(f"routable_peers:  {runtime_status.get('routable_peers', 'unknown')} (snapshot, delivery unconfirmed)")
             print(f"peripheral_adv:  {runtime_status.get('peripheral_advertising')}")
             print(f"peripheral_subs: {runtime_status.get('peripheral_subscribers')}")
             print(f"geo_relays:      {runtime_status.get('geohash_relay_subscriptions')}")

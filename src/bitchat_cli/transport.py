@@ -223,6 +223,18 @@ class BLEChatTransport:
                 pass
         self.peripheral_endpoint.stop()
 
+    def connected_centrals(self) -> set[str]:
+        return {address for address, client in self.clients.items() if client.is_connected}
+
+    def live_addresses(self) -> set[str]:
+        return self.connected_centrals().union(self.peripheral_endpoint.subscriber_addresses())
+
+    def peer_routes(self, peer: PeerRecord) -> set[str]:
+        candidates = peer.addresses.copy()
+        if peer.active_address:
+            candidates.add(peer.active_address)
+        return candidates & self.live_addresses()
+
     def list_peers(self) -> list[PeerRecord]:
         return sorted(self.known_peers.values(), key=lambda peer: (peer.nickname.lower(), peer.peer_id))
 
@@ -420,7 +432,7 @@ class BLEChatTransport:
 
     async def _connect_device(self, device) -> None:
         address = device.address
-        client = BleakClient(device, disconnected_callback=lambda _: self._on_disconnect(address))
+        client = BleakClient(device, disconnected_callback=lambda lost: self._on_disconnect(address, lost))
         try:
             await client.connect()
             self._reconnect_ready_at.pop(address, None)
@@ -431,6 +443,8 @@ class BLEChatTransport:
                 CHARACTERISTIC_UUID,
                 lambda _sender, data, addr=address: self._enqueue_notification(addr, bytes(data)),
             )
+            if not client.is_connected:
+                raise RuntimeError("peer disconnected during notification setup")
             self.clients[address] = client
             self._connected_at[address] = time.monotonic()
             self._mark_mesh_activity()
@@ -439,7 +453,10 @@ class BLEChatTransport:
             self._remember_sync_packet(packet)
             await self._write_packet(client, packet)
         except Exception as exc:
-            self._record_reconnect_backoff(address, multiplier=1.0)
+            if self.clients.get(address) is client:
+                self._on_disconnect(address, client)
+            else:
+                self._record_reconnect_backoff(address, multiplier=1.0)
             self.system_log(f"Failed to connect to {address}: {exc}")
             try:
                 if client.is_connected:
@@ -449,7 +466,10 @@ class BLEChatTransport:
         finally:
             self.connecting.discard(address)
 
-    def _on_disconnect(self, address: str) -> None:
+    def _on_disconnect(self, address: str, lost: BleakClient | None = None) -> None:
+        # An old callback must not evict a replacement at the same address.
+        if lost is not None and self.clients.get(address) is not lost:
+            return
         connected_at = self._connected_at.pop(address, None)
         if connected_at is not None and time.monotonic() - connected_at >= _STABLE_CONNECTION_RESET_SECONDS:
             self._reconnect_attempts.pop(address, None)
@@ -665,9 +685,7 @@ class BLEChatTransport:
         direct_neighbors = [
             bytes.fromhex(peer.peer_id)
             for peer in sorted(self.known_peers.values(), key=lambda item: item.peer_id)[:10]
-            if peer.active_address is not None and (
-                peer.active_address in self.clients or peer.active_address.startswith("peripheral:")
-            )
+            if self.peer_routes(peer)
         ]
         return make_announce_packet(
             self.identity,
@@ -1098,7 +1116,10 @@ class BLEChatTransport:
 
         stale_cutoff = wall_now.timestamp() - _STALE_PEER_RETENTION_SECONDS
         stale_peer_ids: list[str] = []
-        live_addresses = set(self.clients)
+        for address, client in list(self.clients.items()):
+            if not client.is_connected:
+                self._on_disconnect(address, client)
+        live_addresses = self.live_addresses()
         for peer_id, peer in self.known_peers.items():
             peer.addresses.intersection_update(live_addresses)
             if peer.active_address not in live_addresses:
@@ -1189,22 +1210,11 @@ class BLEChatTransport:
             self.system_log(f"Unknown peer_id for direct packet: {peer_id}")
             return False
         data = packet.encode(padding=False)
-        target_address = None
-        if peer.active_address is not None and peer.active_address in self.clients:
-            target_address = peer.active_address
-        else:
-            for address in sorted(peer.addresses):
-                if address in self.clients:
-                    target_address = address
-                    break
+        routes = self.peer_routes(peer)
+        central = routes.intersection(self.clients)
+        target_address = peer.active_address if peer.active_address in central else min(central, default=None)
         if target_address is None:
-            peripheral_targets = {
-                address
-                for address in peer.addresses
-                if address.startswith("peripheral:")
-            }
-            if peer.active_address is not None and peer.active_address.startswith("peripheral:"):
-                peripheral_targets.add(peer.active_address)
+            peripheral_targets = {address for address in routes if address.startswith("peripheral:")}
             if peripheral_targets:
                 self.peripheral_endpoint.send(data, target_addresses=peripheral_targets)
                 self._mark_mesh_activity()
@@ -1224,7 +1234,7 @@ class BLEChatTransport:
             data,
             exclude_addresses={address for address in excluded if address.startswith("peripheral:")},
         )
-        clients = [client for address, client in self.clients.items() if address not in excluded]
+        clients = [client for address, client in self.clients.items() if address not in excluded and client.is_connected]
         if not clients:
             if not excluded:
                 self.system_log("No connected peers yet.")
@@ -1272,7 +1282,7 @@ class BLEChatTransport:
         scan_on_duration = max(1.0, self.scan_interval)
         scan_off_duration = max(scan_on_duration * 2.0, 10.0)
         idle_for = max(0.0, now - self._last_mesh_activity_at)
-        live_link_count = len(self.clients) + self.peripheral_endpoint.subscriber_count()
+        live_link_count = len(self.live_addresses())
         if live_link_count:
             scan_off_duration = max(scan_off_duration, _BACKGROUND_CONNECTED_SCAN_OFF_SECONDS)
         elif idle_for < _BACKGROUND_DISCOVERY_GRACE_SECONDS:

@@ -137,6 +137,14 @@ bitchat network proxy test [--json]
 `socks5h://127.0.0.1:9050`. `require` is fail-closed. `test` checks a custom
 proxy's local reachability; system proxy health is reported as `unknown`.
 
+### BLE status
+
+`known_peers` includes previously seen identities. `connected_links` counts
+currently connected central clients after notification setup. Peripheral
+subscriptions are listed separately. `routable_peers` counts peers with at
+least one of those live addresses. Each count is a snapshot. Confirm actual
+delivery with a receipt or the recipient UI before retrying a send.
+
 ## Direct-message commands
 
 ```text
