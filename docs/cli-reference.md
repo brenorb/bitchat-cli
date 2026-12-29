@@ -150,6 +150,17 @@ The daemon chooses the route. A live BLE link is preferred; known offline peers
 can queue text DMs for later delivery; linked/favorited peers can use the Nostr
 fallback for text and receipts. Files use BLE only.
 
+### Attachments
+
+Both file routes accept up to 4,685,904 bytes, leaving 4 KiB inside the
+10,000-fragment envelope for metadata. Keep files small for BLE. The CLI
+expires an incomplete assembly after 30 seconds without a new fragment.
+Identical duplicates do not prolong it. A conflicting duplicate discards it.
+Use PNG or JPEG for image previews. SVG and compressed SVG are rejected.
+A queued transfer ID identifies the encoded file packet, including metadata.
+It does not confirm remote receipt or decoding. Compare the original and saved
+file bytes on two controlled devices, then separately verify the preview.
+
 ## Local topic metadata
 
 ```text

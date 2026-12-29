@@ -11,6 +11,7 @@ from .protocol import Packet
 
 DEFAULT_FRAGMENT_CHUNK_SIZE = 469
 FRAGMENT_HEADER_SIZE = 13
+MAX_FRAGMENTS = 10_000
 
 
 @dataclass(slots=True)
@@ -33,7 +34,7 @@ class FragmentHeader:
         index = int.from_bytes(packet.payload[8:10], "big")
         total = int.from_bytes(packet.payload[10:12], "big")
         original_type = packet.payload[12]
-        if total <= 0 or total > 10_000 or index < 0 or index >= total:
+        if total <= 0 or total > MAX_FRAGMENTS or index < 0 or index >= total:
             return None
         return cls(
             sender_id=packet.sender_id,
@@ -61,6 +62,8 @@ def fragment_packet_sequence(
     if chunk_size <= 0:
         raise ValueError("chunk_size must be positive")
 
+    if len(encoded) > MAX_FRAGMENTS * chunk_size:
+        raise ValueError(f"transfer exceeds {MAX_FRAGMENTS} fragment receive limit")
     chunks = [encoded[offset : offset + chunk_size] for offset in range(0, len(encoded), chunk_size)]
     packets: list[Packet] = []
     for index, chunk in enumerate(chunks):
@@ -113,11 +116,19 @@ class FragmentAssemblyBuffer:
             self._meta[key] = (header.total, header.original_type, now)
             self._order.append(key)
 
-        total, original_type, _created_at = self._meta[key]
+        total, original_type, _last_progress = self._meta[key]
         if total != header.total or original_type != header.original_type:
             self._discard(key)
             return None
 
+        existing = self._chunks[key].get(header.index)
+        if existing is not None:
+            if existing != header.chunk:
+                self._discard(key)
+                raise ValueError("conflicting fragment data")
+            return None
+        # A slow transfer stays live while new fragments are arriving.
+        self._meta[key] = (total, original_type, now)
         self._chunks[key][header.index] = header.chunk
         if len(self._chunks[key]) != total:
             return None
@@ -130,9 +141,9 @@ class FragmentAssemblyBuffer:
         return decoded
 
     def remove_expired(self, *, now: float | None = None) -> None:
-        now = now or time.monotonic()
-        for key, (_total, _original_type, created_at) in list(self._meta.items()):
-            if now - created_at > self.expiry_seconds:
+        now = time.monotonic() if now is None else now
+        for key, (_total, _original_type, last_progress) in list(self._meta.items()):
+            if now - last_progress > self.expiry_seconds:
                 self._discard(key)
 
     def _ensure_capacity(self) -> None:
