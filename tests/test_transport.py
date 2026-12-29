@@ -38,7 +38,16 @@ class FakeDevice:
     address: str
 
 
+class ConnectedClient(str):
+    is_connected = True
+
+
 class FakePeripheralEndpoint(NullPeripheralEndpoint):
+    subscribers: tuple[str, ...] = ()
+
+    def subscriber_addresses(self):
+        return self.subscribers
+
     def __init__(self) -> None:
         self.started = False
         self.stopped = False
@@ -60,7 +69,7 @@ class FakePeripheralEndpoint(NullPeripheralEndpoint):
         self.sent.append((target_addresses, exclude_addresses or set(), data))
 
     def subscriber_count(self) -> int:
-        return 0
+        return len(self.subscribers)
 
 
 def _make_transport(
@@ -516,7 +525,7 @@ def test_public_message_relays_once_and_dedupes_looped_copy() -> None:
         )
         _register_known_peer(transport, peer_identity=alice_identity, nickname="alice", address="A1")
         _register_known_peer(transport, peer_identity=charlie_identity, nickname="charlie", address="C1")
-        transport.clients = {"A1": "A1", "C1": "C1"}  # type: ignore[assignment]
+        transport.clients = {"A1": ConnectedClient("A1"), "C1": ConnectedClient("C1")}  # type: ignore[assignment]
 
         relayed_packets: list[tuple[str, Packet]] = []
 
@@ -566,7 +575,7 @@ def test_directed_noise_handshake_relays_without_creating_local_session() -> Non
         )
         _register_known_peer(transport, peer_identity=alice_identity, nickname="alice", address="A1")
         _register_known_peer(transport, peer_identity=charlie_identity, nickname="charlie", address="C1")
-        transport.clients = {"A1": "A1", "C1": "C1"}  # type: ignore[assignment]
+        transport.clients = {"A1": ConnectedClient("A1"), "C1": ConnectedClient("C1")}  # type: ignore[assignment]
 
         relayed_packets: list[tuple[str, Packet]] = []
 
@@ -651,7 +660,7 @@ def test_direct_send_prefers_one_active_address_per_peer() -> None:
         _register_known_peer(transport, peer_identity=peer_identity, nickname="peer", address="B1")
         transport.known_peers[peer_identity.peer_id].addresses.add("B2")
         transport.known_peers[peer_identity.peer_id].active_address = "B2"
-        transport.clients = {"B1": "B1", "B2": "B2"}  # type: ignore[assignment]
+        transport.clients = {"B1": ConnectedClient("B1"), "B2": ConnectedClient("B2")}  # type: ignore[assignment]
 
         writes: list[tuple[str, Packet]] = []
 
@@ -740,7 +749,7 @@ def test_fragment_relays_before_full_reassembly() -> None:
         )
         _register_known_peer(transport, peer_identity=alice_identity, nickname="alice", address="A1")
         _register_known_peer(transport, peer_identity=charlie_identity, nickname="charlie", address="C1")
-        transport.clients = {"A1": "A1", "C1": "C1"}  # type: ignore[assignment]
+        transport.clients = {"A1": ConnectedClient("A1"), "C1": ConnectedClient("C1")}  # type: ignore[assignment]
 
         relayed_packets: list[tuple[str, Packet]] = []
 
@@ -798,7 +807,7 @@ def test_transport_start_stop_controls_peripheral_endpoint() -> None:
 def test_periodic_announce_refreshes_presence_and_stops_with_transport() -> None:
     async def case() -> None:
         endpoint = FakePeripheralEndpoint()
-        endpoint.subscriber_count = lambda: 1  # type: ignore[method-assign]
+        endpoint.subscribers = ("peripheral:A1",)
         transport = _make_transport(
             identity=Identity.generate(),
             nickname="local",
@@ -865,6 +874,7 @@ def test_direct_send_to_peripheral_peer_targets_matching_subscriber() -> None:
             receipts=[],
             peripheral_endpoint=endpoint,
         )
+        endpoint.subscribers = ("peripheral:A1",)
         _register_known_peer(transport, peer_identity=alice_identity, nickname="alice", address="peripheral:A1")
         transport.known_peers[alice_identity.peer_id].active_address = "peripheral:A1"
 
@@ -965,7 +975,7 @@ def test_disconnect_clears_peer_active_address_and_disconnected_link() -> None:
     peer = transport.known_peers[peer_identity.peer_id]
     peer.addresses.add("B2")
     peer.active_address = "B2"
-    transport.clients = {"B2": "B2"}  # type: ignore[assignment]
+    transport.clients = {"B2": ConnectedClient("B2")}  # type: ignore[assignment]
 
     transport._on_disconnect("B2")
 
@@ -1003,7 +1013,7 @@ def test_prune_runtime_state_removes_stale_peer_and_backoff_entries() -> None:
         active_address="FRESH",
         last_seen=fresh_seen,
     )
-    transport.clients = {"FRESH": "FRESH"}  # type: ignore[assignment]
+    transport.clients = {"FRESH": ConnectedClient("FRESH")}  # type: ignore[assignment]
     transport._noise_sessions[stale_identity.peer_id] = object()  # type: ignore[assignment]
     transport._pending_noise_payloads[stale_identity.peer_id] = deque([b"pending"])
     transport._reconnect_ready_at["old-address"] = 10.0
@@ -1039,7 +1049,7 @@ def test_stale_public_message_is_ignored_before_delivery_or_relay() -> None:
         )
         _register_known_peer(transport, peer_identity=alice_identity, nickname="alice", address="A1")
         _register_known_peer(transport, peer_identity=charlie_identity, nickname="charlie", address="C1")
-        transport.clients = {"A1": "A1", "C1": "C1"}  # type: ignore[assignment]
+        transport.clients = {"A1": ConnectedClient("A1"), "C1": ConnectedClient("C1")}  # type: ignore[assignment]
 
         relayed_packets: list[tuple[str, Packet]] = []
 
@@ -1072,7 +1082,7 @@ def test_future_skewed_announce_is_ignored_before_peer_registration_or_relay() -
             message_log=lambda *_args: None,
         )
         _register_known_peer(transport, peer_identity=charlie_identity, nickname="charlie", address="C1")
-        transport.clients = {"C1": "C1"}  # type: ignore[assignment]
+        transport.clients = {"C1": ConnectedClient("C1")}  # type: ignore[assignment]
 
         relayed_packets: list[tuple[str, Packet]] = []
 
@@ -1190,7 +1200,7 @@ def test_background_scan_off_duration_extends_with_live_peers() -> None:
         background_mode=True,
         scan_interval=5.0,
     )
-    transport.clients = {"A1": "A1"}  # type: ignore[assignment]
+    transport.clients = {"A1": ConnectedClient("A1")}  # type: ignore[assignment]
 
     _on_duration, off_duration = transport._background_scan_durations(now_monotonic=10.0)
 
@@ -1209,7 +1219,7 @@ def test_background_scan_off_duration_extends_with_peripheral_subscribers() -> N
         peripheral_endpoint=endpoint,
     )
 
-    endpoint.subscriber_count = lambda: 1  # type: ignore[method-assign]
+    endpoint.subscribers = ("peripheral:A1",)
     _on_duration, off_duration = transport._background_scan_durations(now_monotonic=10.0)
 
     assert off_duration == 30.0
@@ -1245,7 +1255,7 @@ def test_stable_connection_resets_reconnect_backoff() -> None:
     )
     transport._record_reconnect_backoff("A1", multiplier=1.0, now_monotonic=100.0)
     transport._record_reconnect_backoff("A1", multiplier=1.0, now_monotonic=105.0)
-    transport.clients = {"A1": "A1"}  # type: ignore[assignment]
+    transport.clients = {"A1": ConnectedClient("A1")}  # type: ignore[assignment]
     transport._connected_at["A1"] = 120.0
 
     original_monotonic = transport_module.time.monotonic
@@ -1269,7 +1279,7 @@ def test_announce_packet_includes_connected_direct_neighbors() -> None:
     bob = Identity.generate()
     _register_known_peer(transport, peer_identity=alice, nickname="alice", address="A1")
     _register_known_peer(transport, peer_identity=bob, nickname="bob", address="B1")
-    transport.clients = {"A1": "A1", "B1": "B1"}  # type: ignore[assignment]
+    transport.clients = {"A1": ConnectedClient("A1"), "B1": ConnectedClient("B1")}  # type: ignore[assignment]
     transport.known_peers[alice.peer_id].active_address = "A1"
     transport.known_peers[bob.peer_id].active_address = "B1"
 
@@ -1290,6 +1300,8 @@ def test_announce_packet_includes_peripheral_direct_neighbors() -> None:
         receipts=[],
     )
     alice = Identity.generate()
+    transport.peripheral_endpoint = FakePeripheralEndpoint()
+    transport.peripheral_endpoint.subscribers = ("peripheral:A1",)
     _register_known_peer(transport, peer_identity=alice, nickname="alice", address="peripheral:A1")
     transport.known_peers[alice.peer_id].active_address = "peripheral:A1"
 
@@ -1309,7 +1321,7 @@ def test_new_peer_announce_triggers_public_request_sync() -> None:
             private_messages=[],
             receipts=[],
         )
-        transport.clients = {"A1": "A1"}  # type: ignore[assignment]
+        transport.clients = {"A1": ConnectedClient("A1")}  # type: ignore[assignment]
 
         sent_packets: list[tuple[str, Packet]] = []
 
@@ -1348,7 +1360,7 @@ def test_request_sync_returns_missing_public_packets() -> None:
         )
         _register_known_peer(transport, peer_identity=alice_identity, nickname="alice", address="A1")
         _register_known_peer(transport, peer_identity=bob_identity, nickname="bob", address="B1")
-        transport.clients = {"A1": "A1", "B1": "B1"}  # type: ignore[assignment]
+        transport.clients = {"A1": ConnectedClient("A1"), "B1": ConnectedClient("B1")}  # type: ignore[assignment]
 
         sent_packets: list[tuple[str, Packet]] = []
 
@@ -1404,7 +1416,7 @@ def test_send_request_sync_includes_supported_file_transfer_type() -> None:
             receipts=[],
         )
         _register_known_peer(transport, peer_identity=alice_identity, nickname="alice", address="A1")
-        transport.clients = {"A1": "A1"}  # type: ignore[assignment]
+        transport.clients = {"A1": ConnectedClient("A1")}  # type: ignore[assignment]
 
         sent_packets: list[tuple[str, Packet]] = []
 
@@ -1438,7 +1450,7 @@ def test_request_sync_filter_suppresses_known_public_packets() -> None:
         )
         _register_known_peer(transport, peer_identity=alice_identity, nickname="alice", address="A1")
         _register_known_peer(transport, peer_identity=bob_identity, nickname="bob", address="B1")
-        transport.clients = {"A1": "A1", "B1": "B1"}  # type: ignore[assignment]
+        transport.clients = {"A1": ConnectedClient("A1"), "B1": ConnectedClient("B1")}  # type: ignore[assignment]
 
         sent_packets: list[tuple[str, Packet]] = []
 
@@ -1489,7 +1501,7 @@ def test_request_sync_returns_missing_public_file_transfers() -> None:
         )
         _register_known_peer(transport, peer_identity=alice_identity, nickname="alice", address="A1")
         _register_known_peer(transport, peer_identity=bob_identity, nickname="bob", address="B1")
-        transport.clients = {"A1": "A1", "B1": "B1"}  # type: ignore[assignment]
+        transport.clients = {"A1": ConnectedClient("A1"), "B1": ConnectedClient("B1")}  # type: ignore[assignment]
 
         sent_packets: list[tuple[str, Packet]] = []
 
@@ -1554,7 +1566,7 @@ def test_request_sync_filter_suppresses_known_public_file_transfers() -> None:
         )
         _register_known_peer(transport, peer_identity=alice_identity, nickname="alice", address="A1")
         _register_known_peer(transport, peer_identity=bob_identity, nickname="bob", address="B1")
-        transport.clients = {"A1": "A1", "B1": "B1"}  # type: ignore[assignment]
+        transport.clients = {"A1": ConnectedClient("A1"), "B1": ConnectedClient("B1")}  # type: ignore[assignment]
 
         sent_packets: list[tuple[str, Packet]] = []
 
@@ -1614,7 +1626,7 @@ def test_request_sync_returns_missing_fragments() -> None:
         )
         _register_known_peer(transport, peer_identity=alice_identity, nickname="alice", address="A1")
         _register_known_peer(transport, peer_identity=bob_identity, nickname="bob", address="B1")
-        transport.clients = {"A1": "A1", "B1": "B1"}  # type: ignore[assignment]
+        transport.clients = {"A1": ConnectedClient("A1"), "B1": ConnectedClient("B1")}  # type: ignore[assignment]
 
         sent_packets: list[tuple[str, Packet]] = []
 
@@ -1676,7 +1688,7 @@ def test_request_sync_filter_suppresses_known_fragments() -> None:
         )
         _register_known_peer(transport, peer_identity=alice_identity, nickname="alice", address="A1")
         _register_known_peer(transport, peer_identity=bob_identity, nickname="bob", address="B1")
-        transport.clients = {"A1": "A1", "B1": "B1"}  # type: ignore[assignment]
+        transport.clients = {"A1": ConnectedClient("A1"), "B1": ConnectedClient("B1")}  # type: ignore[assignment]
 
         sent_packets: list[tuple[str, Packet]] = []
 
@@ -1735,7 +1747,7 @@ def test_request_sync_returns_local_announce_when_cached() -> None:
             receipts=[],
         )
         _register_known_peer(transport, peer_identity=alice_identity, nickname="alice", address="A1")
-        transport.clients = {"A1": "A1"}  # type: ignore[assignment]
+        transport.clients = {"A1": ConnectedClient("A1")}  # type: ignore[assignment]
 
         sent_packets: list[tuple[str, Packet]] = []
 
@@ -1784,7 +1796,7 @@ def test_reconnected_peer_announce_triggers_public_request_sync() -> None:
             receipts=[],
         )
         _register_known_peer(transport, peer_identity=alice_identity, nickname="alice", address="A1")
-        transport.clients = {"A1": "A1"}  # type: ignore[assignment]
+        transport.clients = {"A1": ConnectedClient("A1")}  # type: ignore[assignment]
         transport.known_peers[alice_identity.peer_id].active_address = "A1"
         transport._on_disconnect("A1")
 
@@ -1855,7 +1867,7 @@ def test_solicited_rsr_replay_is_validated_against_responding_peer() -> None:
         )
         _register_known_peer(transport, peer_identity=alice_identity, nickname="alice", address="A1")
         _register_known_peer(transport, peer_identity=bob_identity, nickname="bob", address="B1")
-        transport.clients = {"A1": "A1"}  # type: ignore[assignment]
+        transport.clients = {"A1": ConnectedClient("A1")}  # type: ignore[assignment]
 
         async def fake_send(_peer_id: str, _packet: Packet) -> bool:
             return True
@@ -1893,7 +1905,7 @@ def test_solicited_self_authored_rsr_replay_is_accepted_from_responding_peer() -
             ),
         )
         _register_known_peer(transport, peer_identity=alice_identity, nickname="alice", address="A1")
-        transport.clients = {"A1": "A1"}  # type: ignore[assignment]
+        transport.clients = {"A1": ConnectedClient("A1")}  # type: ignore[assignment]
 
         async def fake_send(_peer_id: str, _packet: Packet) -> bool:
             return True
@@ -1962,7 +1974,7 @@ def test_solicited_rsr_public_message_bypasses_stale_age_guard() -> None:
             ),
         )
         _register_known_peer(transport, peer_identity=alice_identity, nickname="alice", address="A1")
-        transport.clients = {"A1": "A1"}  # type: ignore[assignment]
+        transport.clients = {"A1": ConnectedClient("A1")}  # type: ignore[assignment]
 
         async def fake_send(_peer_id: str, _packet: Packet) -> bool:
             return True
@@ -1986,3 +1998,27 @@ def test_solicited_rsr_public_message_bypasses_stale_age_guard() -> None:
         assert received_messages == [("alice", "caught up")]
 
     asyncio.run(case())
+
+
+def test_live_routes_survive_pruning_and_ignore_stale_clients():
+    from types import SimpleNamespace
+
+    endpoint = FakePeripheralEndpoint()
+    endpoint.subscribers = ("peripheral:A1",)
+    transport = _make_transport(identity=Identity.generate(), nickname="local",
+                                private_messages=[], receipts=[], peripheral_endpoint=endpoint)
+    other = Identity.generate()
+    _register_known_peer(transport, peer_identity=other, nickname="other", address="peripheral:A1")
+    peer = transport.known_peers[other.peer_id]
+    peer.addresses.update({"X", "peripheral:stale"})
+    stale = SimpleNamespace(is_connected=False)
+    transport.clients["X"] = stale
+    assert transport.peer_routes(peer) == {"peripheral:A1"}
+    transport._prune_runtime_state(force=True)
+    assert peer.addresses == {"peripheral:A1"}
+    assert not transport.clients
+    endpoint.subscribers = ()
+    assert not transport.peer_routes(peer)
+    transport.clients["X"] = ConnectedClient("X")
+    transport._on_disconnect("X", stale)
+    assert transport.connected_centrals() == {"X"}
