@@ -52,6 +52,12 @@ bitchat mesh send-file PATH
 
 ## Geohash commands
 
+Recipient-less geohash DMs and receipts use a fresh eight-byte sender field
+for each embedded packet, matching [upstream #1718](https://github.com/permissionlesstech/bitchat/pull/1718).
+The geohash identity and message ID still associate a receipt with its conversation.
+This removes one link to the mesh identity. It does not hide location, timing or
+repeated use of a geohash key. Addressed favorites still carry mesh IDs.
+
 ```text
 bitchat geo send GEOHASH [--pow BITS] [--teleport] [--force] MESSAGE
 bitchat geo inbox GEOHASH [--json] [--tail N]

@@ -1035,7 +1035,6 @@ async def run_daemon_foreground(args: argparse.Namespace) -> int:
                     )
                     asyncio.create_task(
                         nostr_client.send_geohash_receipt(
-                            sender_peer_id=state.identity.peer_id,
                             sender_identity=geohash_identity,
                             recipient_pubkey_hex=message.sender_pubkey_hex,
                             receipt_type="delivered",
@@ -1193,7 +1192,6 @@ async def run_daemon_foreground(args: argparse.Namespace) -> int:
                         )
                         message_id = f"geo-dm-{int(time.time() * 1000)}"
                         await nostr_client.send_geohash_private_message(
-                            sender_peer_id=state.identity.peer_id,
                             sender_identity=geohash_identity,
                             recipient_pubkey_hex=peer_pubkey,
                             message_id=message_id,
