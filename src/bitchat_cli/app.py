@@ -452,6 +452,13 @@ async def run_chat(args: argparse.Namespace) -> int:
     if args.nickname:
         state.nickname = args.nickname
         store.save(state)
+    social = _social_store(runtime)
+    selected_peer = None
+    local_topic = None
+
+    def blocked(peer_id):
+        return peer_id and (social.get(peer_id) or {}).get("blocked")
+
     transport_ref: dict[str, BLEChatTransport] = {}
 
     def system_log(message: str) -> None:
@@ -464,6 +471,8 @@ async def run_chat(args: argparse.Namespace) -> int:
         peer_id: str | None,
         message_id: str | None,
     ) -> None:
+        if blocked(peer_id):
+            return
         ts = timestamp.astimezone(timezone.utc).strftime("%H:%M:%S")
         message_store.append(
             direction="inbound",
@@ -493,6 +502,8 @@ async def run_chat(args: argparse.Namespace) -> int:
         peer_id: str,
         message_id: str,
     ) -> None:
+        if blocked(peer_id):
+            return
         ts = timestamp.astimezone(timezone.utc).strftime("%H:%M:%S")
         message_store.append(
             direction="inbound",
@@ -537,6 +548,8 @@ async def run_chat(args: argparse.Namespace) -> int:
         peer_id: str | None,
         transfer_id: str,
     ) -> None:
+        if blocked(peer_id):
+            return
         ts = timestamp.astimezone(timezone.utc).strftime("%H:%M:%S")
         record = {
             "content": saved_path,
@@ -569,6 +582,8 @@ async def run_chat(args: argparse.Namespace) -> int:
         peer_id: str,
         transfer_id: str,
     ) -> None:
+        if blocked(peer_id):
+            return
         ts = timestamp.astimezone(timezone.utc).strftime("%H:%M:%S")
         record = {
             "content": saved_path,
@@ -615,38 +630,41 @@ async def run_chat(args: argparse.Namespace) -> int:
         print(f"welcome to bitchat; nickname={state.nickname} peer_id={state.identity.peer_id}")
         print("type /help for commands")
         while True:
-            print("> ", end="", flush=True)
+            prompt = f"dm @{selected_peer.nickname}" if selected_peer else local_topic or "mesh"
+            print(f"[{prompt}] > ", end="", flush=True)
             line = await reader.readline()
             if not line:
                 break
             text = line.decode("utf-8", errors="replace").strip()
             if not text:
                 continue
+            destination = selected_peer
             if text.startswith("/"):
-                command, _, rest = text.partition(" ")
+                command, *tail = text.split(maxsplit=1)
+                rest = tail[0] if tail else ""
+                command = command.lower()
+                args_list = rest.split()
+                if rest and command in {"/help", "/who", "/w", "/channels", "/clear", "/quit", "/leave"}:
+                    system_log(f"usage: {command}")
+                    continue
                 if command == "/help":
-                    print("/help")
-                    print("/name <nickname>")
-                    print("/who")
-                    print("/msg <@nickname|peer_id> <message>")
-                    print("/clear")
-                    print("/quit")
+                    print("/help  /name <nickname>  /who (/w)  /clear  /quit")
+                    print("/msg (/m) <peer> [message]  /leave  /hug <peer>  /slap <peer>")
+                    print("/block [peer]  /channels  /join (/j) <local-topic>  /unblock <peer>")
                     continue
                 if command == "/name":
-                    new_name = rest.strip()
-                    if not new_name:
-                        print("usage: /name <nickname>")
+                    if not rest:
+                        system_log("usage: /name <nickname>")
                         continue
-                    state.nickname = new_name
+                    state.nickname = rest
                     store.save(state)
-                    await transport.set_nickname(new_name)
-                    print(f"nickname updated to {new_name}")
+                    await transport.set_nickname(rest)
+                    print(f"nickname updated to {rest}")
                     continue
-                if command == "/who":
-                    peers = transport.list_peers()
+                if command in {"/who", "/w"}:
+                    peers = [peer for peer in transport.list_peers() if not blocked(peer.peer_id)]
                     if not peers:
                         print("no known peers yet")
-                        continue
                     for peer in peers:
                         addrs = ", ".join(sorted(peer.addresses)) or "-"
                         print(f"{peer.nickname:16} {peer.peer_id}  {addrs}")
@@ -654,36 +672,78 @@ async def run_chat(args: argparse.Namespace) -> int:
                 if command == "/clear":
                     _clear_screen()
                     continue
-                if command == "/msg":
-                    target, _, body = rest.strip().partition(" ")
-                    if not target or not body.strip():
-                        print("usage: /msg <@nickname|peer_id> <message>")
-                        continue
-                    try:
-                        peer = _resolve_peer_target(transport, target)
-                    except ValueError as exc:
-                        print(str(exc), file=sys.stderr)
-                        continue
-                    timestamp = datetime.now(timezone.utc)
-                    message_id = await transport.send_private_message(peer.peer_id, body.strip())
-                    message_store.append(
-                        direction="outbound",
-                        sender=state.nickname,
-                        content=body.strip(),
-                        timestamp=timestamp,
-                        peer_id=peer.peer_id,
-                        message_id=message_id,
-                        scope="dm",
-                        conversation_id=peer.peer_id,
-                        message_kind="private_message",
-                        target_peer_id=peer.peer_id,
-                        delivery_state="pending",
-                    )
-                    print(f"[{timestamp.strftime('%H:%M:%S')}] [dm->{peer.nickname}] {body.strip()}")
-                    continue
                 if command == "/quit":
                     break
-                print(f"unknown command: {command}")
+                if command in {"/j", "/join"}:
+                    if len(args_list) != 1 or rest.strip("#") == "":
+                        system_log("usage: /j <local-topic> (use topic join --password-stdin for local secrets)")
+                        continue
+                    local_topic = _normalize_topic_channel(rest)
+                    run_topic_join(argparse.Namespace(channel=local_topic, password=None, retain=False))
+                    state = store.load()
+                    selected_peer = None
+                    system_log("Local topic only. Public sending paused until /leave.")
+                    continue
+                if command == "/channels":
+                    run_topic_list(argparse.Namespace(json=False))
+                    continue
+                if command == "/leave":
+                    if local_topic:
+                        run_topic_leave(argparse.Namespace(channel=local_topic))
+                        state = store.load()
+                    local_topic = selected_peer = None
+                    print("back to public mesh")
+                    continue
+                if command == "/block" and not rest:
+                    names = [str(row["nickname"]) for row in social.read_all() if row.get("blocked")]
+                    print(", ".join(names) or "no blocked peers")
+                    continue
+                if command not in {"/m", "/msg", "/hug", "/slap", "/block", "/unblock"}:
+                    system_log(f"unknown command: {command}")
+                    continue
+                if not rest or (command not in {"/m", "/msg"} and len(args_list) != 1):
+                    system_log(f"usage: {command} <peer>" + (" [message]" if command in {"/m", "/msg"} else ""))
+                    continue
+                try:
+                    peer = _resolve_peer_target(transport, args_list[0])
+                except ValueError as exc:
+                    system_log(str(exc))
+                    continue
+                if command in {"/block", "/unblock"}:
+                    social.upsert(peer_id=peer.peer_id, nickname=peer.nickname, blocked=command == "/block")
+                    print(f"{peer.nickname} {command[1:]}ed")
+                    continue
+                if blocked(peer.peer_id):
+                    system_log("peer is blocked")
+                    continue
+                if command in {"/m", "/msg"}:
+                    if len(args_list) == 1:
+                        selected_peer = peer
+                        print(f"private chat with {peer.nickname}. Use /leave to return to mesh.")
+                        continue
+                    destination = peer
+                    text = rest.split(maxsplit=1)[1]
+                elif command == "/hug":
+                    text = f"* {state.nickname} gives {peer.nickname} a warm hug 🫂 *"
+                else:
+                    text = f"* {state.nickname} slaps {peer.nickname} around a bit with a large trout 🐟 *"
+
+            if destination:
+                if blocked(destination.peer_id):
+                    system_log("peer is blocked")
+                    continue
+                timestamp = datetime.now(timezone.utc)
+                message_id = await transport.send_private_message(destination.peer_id, text)
+                message_store.append(
+                    direction="outbound", sender=state.nickname, content=text,
+                    timestamp=timestamp, peer_id=destination.peer_id, message_id=message_id,
+                    scope="dm", conversation_id=destination.peer_id, message_kind="private_message",
+                    target_peer_id=destination.peer_id, delivery_state="pending",
+                )
+                print(f"[{timestamp.strftime('%H:%M:%S')}] [dm->{destination.nickname}] {text}")
+                continue
+            if local_topic:
+                system_log("Local topic only. Message not sent. Use /leave to return to mesh.")
                 continue
 
             await transport.send_public_message(text)
