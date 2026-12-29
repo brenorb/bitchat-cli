@@ -51,3 +51,27 @@ BitChat peer was selected. That proves scanning availability; it does not prove
 BitChat peer interoperability, advertising, radio delivery, or public Nostr
 relay delivery. Those need a separate controlled live-peer test. The local
 transport tests prove the changed CLI lifecycle and signed artifact/socket paths.
+
+## December 2026 evidence review
+
+The [canonical tracker](audit/feature-tracker.xlsx) preserves historical
+manual results with their dates. A blocked row needs new device evidence.
+The available Android package check did not find a BitChat installation.
+No approved live relay, location publication or controlled second peer
+was used. A local reply fixture cannot establish mobile delivery.
+
+Reproduce the offline checks on a clean checkout with an isolated profile.
+
+    uv run --frozen pytest -q --ignore=tests/test_peripheral.py --ignore=tests/test_installed_e2e.py -k 'not transport_start_stop and not periodic_announce_refreshes'
+    uv run --frozen pytest -q tests/test_installed_e2e.py
+    uv run --no-project --with openpyxl python tools/check_feature_tracker.py
+
+After changing the evidence, regenerate with
+`uv run --no-project --with openpyxl python tools/create_feature_tracker.py`.
+Avoid recording actual geohashes, messages, device identifiers or keys.
+
+On main at 06e5ff8 the first command passed 241 tests with two scanner
+tests deselected, the second passed five installed tests with simulated
+radio and relay interfaces, and the last verified all 58 feature rows.
+The separate fallback change in [PR #24](https://github.com/brenorb/bitchat-cli/pull/24)
+also passed its six installed tests. Live Android validation remains open.
