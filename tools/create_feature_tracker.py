@@ -59,7 +59,7 @@ ROWS = [
     ("CLI-046", "Network", "network proxy status", "As a user, I can inspect privacy routing policy.", "Shows proxy mode, policy, and resolved target.", "Passed", "tests/test_nostr.py; src/bitchat_cli/network.py; manual 2026-07-25", "post-fix network proxy status --json returned disabled/require policy"),
     ("CLI-047", "Network", "network proxy set/disable", "As a user, I can configure or disable outbound proxying.", "Persists tor, system, or explicit proxy URL with prefer/require policy.", "Passed", "tests/test_nostr.py; src/bitchat_cli/network.py; manual 2026-07-25", "proxy set system --policy prefer then disable restored disabled mode"),
     ("CLI-048", "Network", "network proxy test", "As a user, I can test local proxy reachability.", "Reports whether the configured proxy is usable.", "Passed", "src/bitchat_cli/network.py; src/bitchat_cli/app.py; manual 2026-07-25", "post-fix network proxy test --json returned healthy=false under disabled/require, confirming fail-closed behavior"),
-    ("CLI-049", "Topics", "topic join/leave", "As a user, I can manage a named local topic.", "Normalizes the channel, stores membership, and removes it on leave.", "Passed", "src/bitchat_cli/app.py; src/bitchat_cli/state.py; manual 2026-07-25", "#manual-test join/leave passed; Android /join selected a separate real channel"),
+    ("CLI-049", "Topics", "topic join/leave", "As a user, I can manage a named local topic.", "Normalizes the channel, saves local preferences and clears the joined flag on leave.", "Passed", "src/bitchat_cli/app.py; src/bitchat_cli/state.py; manual 2026-07-25", "#manual-test join/leave passed; Android /join selected a separate real channel"),
     ("CLI-050", "Topics", "topic list", "As a user, I can list configured topics.", "Shows local topic membership and metadata, optionally as JSON.", "Passed", "src/bitchat_cli/app.py; manual 2026-07-25", "topic list --json returned local membership/flags; Android /channels returned active joined channels"),
     ("CLI-051", "Topics", "topic password/retain", "As a user, I can configure topic password and retention markers.", "Stores, clears, enables, or disables local topic metadata.", "Passed", "src/bitchat_cli/app.py; src/bitchat_cli/state.py; manual 2026-07-25", "#manual-test password/retention markers passed; Android /pass changed a named channel password"),
     ("CLI-052", "Diagnostics", "selftest", "As a user, I can run offline protocol checks.", "Runs crypto, packet, Noise, fragmentation, and state checks without BLE or network.", "Passed", "tests/; src/bitchat_cli/app.py; manual 2026-07-25", "post-fix selftest ok; full pytest regression 177 passed"),
@@ -68,7 +68,7 @@ ROWS = [
     ("CLI-055", "BLE interop", "Android ↔ CLI DM", "As either peer, I can send and receive a private message.", "Noise handshake completes, ciphertext is delivered, and DM history records it once.", "Passed", "tests/test_noise.py; tests/test_transport.py; manual 2026-07-25", "dm_cli_to_android_1926; Android_to_cli_dm_1927; Android package com.bitchat.droid"),
     ("CLI-056", "BLE interop", "Android ↔ CLI file", "As either peer, I can send a file over BLE.", "Large payloads fragment/reassemble and persist with correct name, size, and MIME type.", "Passed", "tests/test_fragments.py; tests/test_transport.py; manual 2026-07-25", "bitchat-test-file.txt; Android photo img_1785004221247.jpg; Android package com.bitchat.droid"),
     ("CLI-057", "Sync", "reconnect sync", "As a reconnecting peer, I receive missed public packets without duplicates.", "REQUEST_SYNC/RSR exchanges recover supported packets and persistence stays deduplicated.", "Passed", "tests/test_sync.py; tests/test_transport.py; manual 2026-07-25", "Sync_gap_android_1934 recovered after daemon restart; messages.jsonl count=1"),
-    ("CLI-058", "Nostr fallback", "offline DM fallback", "As a linked and favorited peer, I can receive an offline text DM through Nostr.", "BLE is preferred; fallback is used only when policy and trust state allow it.", "Blocked", "tests/test_nostr.py; src/bitchat_cli/app.py; manual 2026-07-25", "CLI published nostr_mutual_favorite_direct after both sides were favorited; Android 1.7.4 still had no DM Nostr subscription and did not surface it"),
+    ("CLI-058", "Nostr fallback", "offline DM fallback", "As a linked and favorited peer, I can receive an offline text DM through Nostr.", "BLE is preferred; fallback is used only when policy and trust state allow it.", "Blocked", "tests/test_nostr.py; src/bitchat_cli/app.py; manual 2026-07-25", "Subscription restoration observed in the July follow-up. No verified two-way Android receipt. See #11."),
 ]
 
 
@@ -78,8 +78,23 @@ def build() -> None:
     ws.title = "Features"
     headers = ["ID", "Area", "Command / flow", "User story", "Expected behavior", "Manual status", "Automated/code evidence", "Reference"]
     ws.append(headers)
+    blockers = {
+        "CLI-023": (12, "Await a controlled relay and an approved public test channel."),
+        "CLI-037": (4, "Await paired Android geohash receipt and return message."),
+        "CLI-053": (7, "Repeat the idle presence check with a controlled mobile peer."),
+        "CLI-054": (7, "Repeat two-way public delivery with a controlled mobile peer."),
+        "CLI-055": (7, "Repeat two-way DM delivery with a controlled mobile peer."),
+        "CLI-056": (5, "Check both byte integrity and rendering on a mobile peer."),
+        "CLI-057": (7, "Repeat reconnect sync with a controlled mobile peer."),
+        "CLI-058": (11, "No controlled Android fallback peer. Require both directions."),
+    }
     for row in ROWS:
+        if row[0] in blockers:
+            issue, detail = blockers[row[0]]
+            row = (*row[:5], "Blocked", row[6], f"{detail} See #{issue}. Earlier evidence: {row[7]}")
         ws.append(row)
+        if row[0] in blockers:
+            ws.cell(ws.max_row, 8).hyperlink = f"https://github.com/brenorb/bitchat-cli/issues/{issue}"
     ws.freeze_panes = "A2"
     ws.auto_filter.ref = ws.dimensions
     widths = [12, 18, 28, 52, 86, 20, 46, 48]
@@ -113,6 +128,8 @@ def build() -> None:
     summary.append(["Android upstream", "https://github.com/permissionlesstech/bitchat-android", "Reference implementation and BLE behavior"])
     summary.append(["iOS/macOS upstream", "https://github.com/permissionlesstech/bitchat", "Reference implementation and BLE behavior"])
     summary.append(["Current fix commit", "20d5577", "Periodic BLE presence announcements"])
+    summary.append(["Review scope", "2026-12-28", "July results are historical. Mobile rows require a controlled rerun."])
+    summary.append(["Offline checks", "docs/e2e-validation.md", "Separate from manual Android evidence."])
     summary.freeze_panes = "A2"
     for cell in summary[1]:
         cell.font = Font(color="FFFFFF", bold=True)
@@ -130,10 +147,28 @@ def build() -> None:
     errors.append(["ERR-001", "2026-07-25", "Nostr relays", "Several configured relays returned HTTP 503 or timed out during daemon startup and repeated geo publication.", "Geo relay connectivity is degraded; BLE presence test remained independent.", "External dependency", "daemon.log during manual test; repeated geo send 6vjvfv manual_geo_send_test_20260725 attempts returned HTTP 503 under disabled/require and system/prefer", "Retest relay health separately; do not conflate with BLE failures."])
     errors.append(["ERR-002", "2026-07-25", "BLE presence", "clanker disappeared from Android while CLI was idle.", "Peer was not visible in the mobile room after the peer liveness window.", "Fixed", "20d5577; Android UI showed clanker after >60s idle", "Run full post-fix interoperability matrix."])
     errors.append(["ERR-003", "2026-07-25", "Test procedure", "The first inbox query ran before the asynchronous Android write had been persisted.", "The message was temporarily absent from the CLI query even though it arrived moments later.", "Fixed", "ca5645c; README.md manual geochat verification now requires the same device geohash and explicit inbox/history confirmation", "Use the documented same-geohash verification procedure and do not treat a queued event as delivered."])
-    errors.append(["ERR-004", "2026-07-25", "Nostr fallback", "The CLI published nostr_mutual_favorite_direct after both sides were favorited, but Android 1.7.4 still had no DM Nostr subscription and did not show the message.", "Offline cross-platform DM delivery is not confirmed; BLE behavior remains unaffected.", "Configuration blocker", "Android UI marked clanker as an offline favorite; logcat showed only location-notes subscriptions and no DM subscription", "Configure/verify the Android Nostr identity and mutual-favorite DM subscription, then repeat with a known-current npub."])
-    errors.append(["ERR-005", "2026-07-25", "Geo lookup", "Place lookup refused to run because proxy policy is require while proxy mode is disabled.", "Third-party geocoding is unavailable until a compliant proxy is configured.", "Configuration blocker", "geo lookup Lisbon, Portugal --json", "Configure an approved system/Tor proxy, then rerun lookup."])
-    errors.append(["ERR-006", "2026-07-25", "Named channels", "CLI topic commands persist local metadata only; they do not create or join a remote named mesh channel like Android's native /join flow.", "Named-channel membership and message routing are not cross-platform interoperable even though the local topic metadata commands pass.", "Parity gap", "README.md; src/bitchat_cli/app.py; Android /join, /channels, /pass, and leave manual tests", "Clarify the supported scope or implement named-channel parity only as a port of the upstream behavior; do not present local metadata as remote membership."])
-    errors.append(["ERR-007", "2026-07-25", "Geo DM", "A synthetic geo DM was queued for 6vjvfv but the recipient history remained empty; the actual phone channel is #etgcx in Funchal.", "Geo DM delivery is not confirmed, and a real-location retry needs explicit approval for publishing to the phone's geohash.", "Blocked", "geo dm send 6vjvfv @anon4708 manual_geo_dm_test_20260725; geo dm history 6vjvfv anon4708 --json returned []", "Obtain explicit approval for the exact #etgcx payload, then verify receipt on Android and in the CLI history."])
+    errors.append(["ERR-004", "2026-12-28", "Nostr fallback", "Peer receipt remains unconfirmed.",
+                   "Offline interop unverified", "Blocked", "July follow-up observed restored subscriptions.",
+                   "Repeat BLE-off exchange with a controlled Android peer."])
+    errors.append(["ERR-005", "2026-12-28", "Geo lookup", "Required proxy disabled.",
+                   "Location lookup unavailable", "Configuration blocker", "Required policy prevents direct access.",
+                   "Verify status and access with an approved proxy."])
+    errors.append(["ERR-006", "2026-12-28", "Named channels", "Topics are local metadata.",
+                   "No wire membership", "Local scope", "CLI reference and topic state tests",
+                   "Verify help, retained settings and unknown-topic handling."])
+    errors.append(["ERR-007", "2026-12-28", "Geo DM", "Device display unverified.",
+                   "Return path unverified", "Blocked", "Local history cannot establish receipt.",
+                   "Check both directions with an approved channel and test pair."])
+    errors.append(["ERR-008", "2026-12-28", "Attachments", "Mobile preview reliability unresolved.",
+                   "Rendered image may be missing", "Blocked", "Byte assembly and rendering need separate checks.",
+                   "Check a small PNG and JPEG and compare bytes."])
+    errors.append(["ERR-009", "2026-12-28", "BLE", "Link churn after discovery.",
+                   "Unconfirmed delivery", "Blocked", "Presence is separate from link readiness.",
+                   "Retest idle, reconnect and per-send receipt on controlled peers."])
+    for row_number, issue in {2: 12, 5: 11, 6: 3, 7: 6, 8: 4, 9: 5, 10: 7}.items():
+        cell = errors.cell(row_number, 8)
+        cell.value += f" See #{issue}."
+        cell.hyperlink = f"https://github.com/brenorb/bitchat-cli/issues/{issue}"
     errors.freeze_panes = "A2"
     errors.auto_filter.ref = errors.dimensions
     for index, width in enumerate([14, 14, 18, 72, 58, 22, 44, 56], 1):
