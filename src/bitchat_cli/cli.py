@@ -270,7 +270,7 @@ Support: https://github.com/brenorb/bitchat-cli/issues""",
 
     geo_dm_send = geo_dm_subparsers.add_parser("send", help="Send a geohash-scoped Nostr DM")
     geo_dm_send.add_argument("geohash", help="Source geohash, with or without leading #")
-    geo_dm_send.add_argument("target", help="Participant pubkey, npub, or @nickname")
+    geo_dm_send.add_argument("target", help="Geohash participant pubkey, npub or @name#suffix from geo who")
     geo_dm_send.add_argument("message", help="Message body; use - to read piped standard input")
     geo_dm_send.set_defaults(handler=run_geo_dm_send)
 

@@ -104,6 +104,12 @@ Nostr public key, `npub`, or `@nickname` when the CLI can resolve it through
 local social/history state. Watches persist in `state.json`; the daemon must be
 running for live background reception.
 
+Use the participant from `geo who GEOHASH`, including its nickname suffix.
+An ambiguous channel alias requires an explicit participant key. A successful
+relay acknowledgement only confirms relay acceptance. Confirm receipt on the
+other device and match the return message in `geo dm history`. Older daemons
+may report an unknown relay status.
+
 ## Social and trust commands
 
 ```text

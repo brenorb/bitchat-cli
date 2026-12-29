@@ -759,7 +759,8 @@ def test_run_geo_dm_send_uses_daemon_command_and_participant_pubkey(tmp_path: Pa
             "content": "hello geo dm",
         }
     ]
-    assert "queued geo dm" in captured.out
+    assert "relay status unknown" in captured.out
+    assert "recipient delivery unconfirmed" in captured.out
 
 
 def test_run_geo_dm_history_filters_one_geohash_conversation(tmp_path: Path, monkeypatch, capsys) -> None:

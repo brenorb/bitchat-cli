@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -1222,6 +1223,7 @@ async def run_daemon_foreground(args: argparse.Namespace) -> int:
                             "message_id": message_id,
                             "transport": "nostr",
                             "route": "nostr_geohash",
+                            "relay_acknowledged": True,
                         }
                 elif command == "dm_send_file":
                     peer_id = str(payload.get("peer_id") or "")
@@ -2434,11 +2436,47 @@ def run_geo_participant_unblock(args: argparse.Namespace) -> int:
     return 0
 
 
+def _geo_dm_target(runtime: RuntimePaths, geohash: str, target: str, *, history: bool = False) -> dict[str, object]:
+    # Use the selected channel before consulting global BLE or social aliases.
+    name = target.strip().removeprefix("@").casefold()
+    explicit = re.fullmatch("[0-9a-f]{64}", name)
+    if not explicit and name.startswith("npub1"):
+        name = decode_npub(name)
+        explicit = True
+    keys = {
+        str(row.get("peer_id") or "").lower()
+        for row in MessageStore(runtime.inbox_path).read_all(deduplicate=True)
+        if row.get("conversation_id") == geohash
+        and row.get("scope") == "public"
+        and row.get("message_kind") in {"geohash_presence", "geohash_message"}
+        and row.get("direction") == "inbound"
+        and str(row.get("sender") or "").casefold() == name
+    }
+    if explicit:
+        keys = {name}
+    if len(keys) > 1:
+        raise ValueError("Ambiguous geohash participant. Specify the participant pubkey or npub.")
+    if keys:
+        key = next(iter(keys))
+        participant = {"peer_id": key, "nickname": target}
+    else:
+        participant = _resolve_social_record(_social_store(runtime).read_all(), target)
+    key = str(participant.get("nostr_pubkey_hex") or participant["peer_id"]).lower()
+    if not re.fullmatch("[0-9a-f]{64}", key):
+        raise ValueError("Use the participant from 'bitchat geo who' or its npub. A BLE peer ID cannot receive a geo DM.")
+    if not history and any(
+        row.get("blocked") and key in {row.get("peer_id"), row.get("nostr_pubkey_hex")}
+        for row in _social_store(runtime).read_all()
+    ):
+        raise ValueError("Geohash participant is blocked")
+    return {**participant, "nostr_pubkey_hex": key}
+
+
 def run_geo_dm_send(args: argparse.Namespace) -> int:
     runtime = RuntimePaths()
     try:
         geohash = _normalize_geo_target(args.geohash)
-        participant = _ensure_geo_participant_record(runtime, geohash=geohash, target=args.target, allow_unseen=True)
+        participant = _geo_dm_target(runtime, geohash, args.target)
         response = DaemonClient(runtime).send_geo_dm(
             geohash=geohash,
             peer_pubkey=str(participant.get("nostr_pubkey_hex") or participant["peer_id"]),
@@ -2447,7 +2485,9 @@ def run_geo_dm_send(args: argparse.Namespace) -> int:
     except (RuntimeError, ValueError) as exc:
         print(str(exc), file=sys.stderr)
         return 1
-    print(f"queued geo dm {response['message_id']} to {participant.get('nickname') or participant['peer_id']} in #{geohash}")
+    status = "relay acknowledged" if response.get("relay_acknowledged") is True else "relay status unknown"
+    print(f"geo dm {response['message_id']} to {participant.get('nickname') or participant['peer_id']} "
+          f"in #{geohash} ({status}, recipient delivery unconfirmed)")
     return 0
 
 
@@ -2455,7 +2495,7 @@ def run_geo_dm_history(args: argparse.Namespace) -> int:
     runtime = RuntimePaths()
     try:
         geohash = _normalize_geo_target(args.geohash)
-        participant = _ensure_geo_participant_record(runtime, geohash=geohash, target=args.target, allow_unseen=True)
+        participant = _geo_dm_target(runtime, geohash, args.target, history=True)
     except ValueError as exc:
         print(str(exc), file=sys.stderr)
         return 1
