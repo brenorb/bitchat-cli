@@ -39,6 +39,24 @@ commands whose parser lists it below.
 All commands accept `-h`/`--help` at their own level. `daemon-run` is an
 internal child-process entry point and is intentionally hidden from help.
 
+## Interactive chat
+
+Use `/w` or `/who` to list peers. `/m PEER` selects private composition
+until `/leave`. `/m PEER TEXT` and `/msg PEER TEXT` send one private
+message. `/hug PEER` and `/slap PEER` follow the current destination.
+`/block PEER` hides the peer's messages in chat and prevents interactive
+DMs. `/block` lists blocked names and `/unblock PEER` reverses the setting.
+`/j TOPIC` and `/join TOPIC` set local membership. `/channels` lists it.
+Public sends stay paused inside a local topic until `/leave`. The CLI
+does not implement Android named-channel wire delivery or inline passwords.
+
+Compared the [Android processor](https://github.com/permissionlesstech/bitchat-android/blob/98cc0f86c304937996666373c08c14b034d037af/app/src/main/java/com/bitchat/android/ui/CommandProcessor.kt)
+and [iOS processor](https://github.com/permissionlesstech/bitchat/blob/724bf3a28978073bf3e6503db0aed3f56d20f7dd/bitchat/Services/CommandProcessor.swift).
+Android supplies the topic commands. Both clients support private selection
+and actions. For a controlled Android check, verify both directions with
+test peers, compare `/w`, verify a DM stays private, block and unblock
+a peer, then confirm local topic input never appears in public chat.
+
 ## Mesh commands
 
 ```text
