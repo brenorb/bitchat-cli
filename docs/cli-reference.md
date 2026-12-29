@@ -137,6 +137,13 @@ bitchat network proxy test [--json]
 `socks5h://127.0.0.1:9050`. `require` is fail-closed. `test` checks a custom
 proxy's local reachability; system proxy health is reported as `unknown`.
 
+Disabling the target preserves the saved policy. With `require`, HTTP and
+WebSocket requests using this configuration stay blocked. Status, test and
+doctor expose `blocked` in the proxy payload. Configure another proxy to
+resume. Only if you want direct access, explicitly run
+`bitchat network proxy set disabled --policy prefer`. Restart a running
+daemon after changing its saved network settings.
+
 ## Direct-message commands
 
 ```text
