@@ -162,6 +162,10 @@ bitchat topic retain CHANNEL on|off
 
 Topic state is local metadata modeled after the Android UI. These commands do
 not add a second public transport or cause the daemon to join a remote topic.
+Only `join` creates a topic. `leave` keeps its settings with `joined` false.
+`leave`, `retain` and `password` fail on unknown topics. A saved password
+is plaintext in local state. It provides no message protection. To clear it,
+run `bitchat topic password CHANNEL` without any password source.
 
 ## Output and state conventions
 

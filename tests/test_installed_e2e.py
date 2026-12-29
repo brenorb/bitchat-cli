@@ -102,6 +102,7 @@ def test_installed_secret_stdin_errors_and_closed_pipe(installed):
     invoke, root, env, binary = installed
     assert invoke('--help').returncode == 0
     assert not root.exists()
+    assert invoke('topic', 'join', '#local').returncode == 0
     secret = 'only-for-local-e2e'
     result = invoke('topic', 'password', '#local', '--password-stdin', input=secret + '\n')
     assert result.returncode == 0
