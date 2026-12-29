@@ -5,10 +5,12 @@ import mimetypes
 import re
 from pathlib import Path
 
+from .fragments import DEFAULT_FRAGMENT_CHUNK_SIZE, MAX_FRAGMENTS
 from .protocol import FilePacket
 from .state import RuntimePaths
 
-MAX_TRANSFER_SIZE_BYTES = 8 * 1024 * 1024
+# Leave room for the filename, packet metadata and private transport overhead.
+MAX_TRANSFER_SIZE_BYTES = MAX_FRAGMENTS * DEFAULT_FRAGMENT_CHUNK_SIZE - 4096
 
 
 def load_outgoing_file(path: Path) -> FilePacket:
@@ -17,7 +19,10 @@ def load_outgoing_file(path: Path) -> FilePacket:
         raise FileNotFoundError(f"file not found: {source}")
     if not source.is_file():
         raise ValueError(f"not a file: {source}")
-    content = source.read_bytes()
+    if source.suffix.lower() in {".svg", ".svgz"}:
+        raise ValueError("SVG preview is unsupported. Export a PNG or JPEG before sending.")
+    with source.open("rb") as stream:
+        content = stream.read(MAX_TRANSFER_SIZE_BYTES + 1)
     if len(content) > MAX_TRANSFER_SIZE_BYTES:
         raise ValueError(f"file exceeds {MAX_TRANSFER_SIZE_BYTES} byte transfer limit")
     return FilePacket(

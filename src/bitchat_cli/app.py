@@ -2083,7 +2083,8 @@ def run_dm_send_file(args: argparse.Namespace) -> int:
     except RuntimeError as exc:
         print(str(exc), file=sys.stderr)
         return 1
-    print(f"queued file {response['transfer_id']} to {peer['nickname']} ({peer['peer_id']})")
+    print(f"queued file {response['transfer_id']} to {peer['nickname']} ({peer['peer_id']}) "
+          "(delivery and rendering unconfirmed)")
     return 0
 
 
@@ -2105,7 +2106,7 @@ def run_send_file(args: argparse.Namespace) -> int:
     except RuntimeError as exc:
         print(str(exc), file=sys.stderr)
         return 1
-    print(f"queued public file {response['transfer_id']}")
+    print(f"queued public file {response['transfer_id']} (delivery and rendering unconfirmed)")
     return 0
 
 
