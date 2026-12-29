@@ -70,7 +70,6 @@ def test_private_message_event_encrypts_and_decrypts() -> None:
 
 def test_embedded_bitchat_private_message_without_recipient_round_trip() -> None:
     encoded = encode_bitchat_private_message_no_recipient(
-        sender_peer_id="1122334455667788",
         message_id="m-geo-1",
         content="hello geo fallback",
     )
@@ -78,7 +77,7 @@ def test_embedded_bitchat_private_message_without_recipient_round_trip() -> None
     decoded = decode_bitchat_payload(encoded)
 
     assert decoded.peer_id == ""
-    assert decoded.sender_peer_id == "1122334455667788"
+    assert len(bytes.fromhex(decoded.sender_peer_id)) == 8
     assert decoded.message_kind == "private_message"
     assert decoded.message_id == "m-geo-1"
     assert decoded.content == "hello geo fallback"

@@ -5,6 +5,7 @@ import base64
 import hashlib
 import json
 import random
+import secrets
 import time
 from dataclasses import dataclass
 from typing import Callable
@@ -188,14 +189,14 @@ def encode_bitchat_receipt(*, sender_peer_id: str, recipient_peer_id: str, recei
     return "bitchat1:" + base64url_encode(packet.encode(padding=True))
 
 
-def encode_bitchat_private_message_no_recipient(*, sender_peer_id: str, message_id: str, content: str) -> str:
+def encode_bitchat_private_message_no_recipient(*, message_id: str, content: str) -> str:
     payload = NoisePayload(
         payload_type=NoisePayloadType.PRIVATE_MESSAGE,
         payload=PrivateMessagePacket(message_id=message_id, content=content).encode(),
     ).encode()
     packet = Packet(
         packet_type=MessageType.NOISE_ENCRYPTED,
-        sender_id=bytes.fromhex(sender_peer_id),
+        sender_id=secrets.token_bytes(8),
         recipient_id=None,
         payload=payload,
         ttl=7,
@@ -204,7 +205,7 @@ def encode_bitchat_private_message_no_recipient(*, sender_peer_id: str, message_
     return "bitchat1:" + base64url_encode(packet.encode(padding=True))
 
 
-def encode_bitchat_receipt_no_recipient(*, sender_peer_id: str, receipt_type: str, message_id: str) -> str:
+def encode_bitchat_receipt_no_recipient(*, receipt_type: str, message_id: str) -> str:
     payload_type = {
         "delivered": NoisePayloadType.DELIVERED,
         "read_receipt": NoisePayloadType.READ_RECEIPT,
@@ -214,7 +215,7 @@ def encode_bitchat_receipt_no_recipient(*, sender_peer_id: str, receipt_type: st
     payload = NoisePayload(payload_type=payload_type, payload=message_id.encode("utf-8")).encode()
     packet = Packet(
         packet_type=MessageType.NOISE_ENCRYPTED,
-        sender_id=bytes.fromhex(sender_peer_id),
+        sender_id=secrets.token_bytes(8),
         recipient_id=None,
         payload=payload,
         ttl=7,
@@ -349,14 +350,12 @@ class NostrDMClient:
     async def send_geohash_private_message(
         self,
         *,
-        sender_peer_id: str,
         sender_identity: NostrIdentity,
         recipient_pubkey_hex: str,
         message_id: str,
         content: str,
     ) -> str:
         embedded = encode_bitchat_private_message_no_recipient(
-            sender_peer_id=sender_peer_id,
             message_id=message_id,
             content=content,
         )
@@ -399,14 +398,12 @@ class NostrDMClient:
     async def send_geohash_receipt(
         self,
         *,
-        sender_peer_id: str,
         sender_identity: NostrIdentity,
         recipient_pubkey_hex: str,
         receipt_type: str,
         message_id: str,
     ) -> str:
         embedded = encode_bitchat_receipt_no_recipient(
-            sender_peer_id=sender_peer_id,
             receipt_type=receipt_type,
             message_id=message_id,
         )
