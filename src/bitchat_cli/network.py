@@ -33,13 +33,20 @@ class NetworkConfig:
     def requires_proxy(self) -> bool:
         return self.proxy_policy == "require"
 
-    def _check_disabled_policy(self) -> None:
+    def blocked(self) -> bool:
+        return self.requires_proxy() and (self.proxy_mode != "custom" or not self.proxy_url)
+
+    def _check_proxy_policy(self) -> None:
         if self.proxy_mode == "disabled" and self.requires_proxy():
             raise RuntimeError("required proxy is disabled. Configure a proxy or explicitly allow "
                                "direct connections with 'bitchat network proxy set disabled --policy prefer'")
 
+        # System discovery can bypass a proxy via NO_PROXY or missing settings.
+        if self.blocked():
+            raise RuntimeError("required proxy needs an explicit proxy URL or Tor")
+
     def websocket_proxy_argument(self) -> dict[str, object]:
-        self._check_disabled_policy()
+        self._check_proxy_policy()
         if self.proxy_mode == "disabled":
             return {"proxy": None}
         if self.proxy_mode == "custom" and self.proxy_url:
@@ -62,7 +69,7 @@ class NetworkConfig:
         return f"{parsed.scheme}://{host}{suffix}"
 
     def make_http_client(self, *, user_agent: str, timeout: float = 10.0) -> httpx.Client:
-        self._check_disabled_policy()
+        self._check_proxy_policy()
         headers = {"User-Agent": user_agent}
         if self.proxy_mode == "custom" and self.proxy_url:
             return httpx.Client(proxy=self.proxy_url, trust_env=False, timeout=timeout, headers=headers)
@@ -125,7 +132,7 @@ def proxy_status_payload(config: NetworkConfig) -> dict[str, Any]:
         healthy = None
     return {
         "mode": config.proxy_mode,
-        "blocked": config.proxy_mode == "disabled" and config.requires_proxy(),
+        "blocked": config.blocked(),
         "policy": config.proxy_policy,
         "target": config.redacted_proxy_target(),
         "healthy": healthy,

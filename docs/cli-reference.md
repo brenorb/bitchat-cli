@@ -15,6 +15,22 @@ bitchat <command> <subcommand> --help
 `--json` is a command-level option, not a global option. It is available only on
 commands whose parser lists it below.
 
+## DM relay defaults
+
+New profiles and legacy profiles without a relay field follow
+[the upstream relay list](https://github.com/permissionlesstech/bitchat/blob/4aaa85f0954fdf4145c97a3c025fccabe0b41d03/bitchat/Nostr/NostrRelayManager.swift).
+Only relay.primal.net overlaps the old defaults. This is a configuration
+match, with no guarantee of Tor reachability or delivery. Existing lists
+(including empty lists) remain in place. Failed connections never change them.
+
+To opt in, stop the daemon and privately back up the state file. It contains
+identity secrets. With the operator's approval edit only the nostr_relays
+array locally, preserving all other fields. The new list is
+["wss://relay.primal.net", "wss://relay.ditto.pub", "wss://nostr.bitcoiner.social", "wss://nostr.data.haus"].
+Restart only after confirming the intended routing. The require policy needs
+a specific proxy URL or Tor. System discovery alone may bypass a proxy and is
+blocked in this mode. Never share the state file in a support request.
+
 ## Top-level commands
 
 | Command | Purpose |
